@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D Wrestling Showdown</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+
+        body {
+            background-color: #1a1a1a;
+            color: #fff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            background: #111;
+            border: 4px solid #d32f2f;
+            box-shadow: 0 0 20px rgba(211, 47, 47, 0.5);
+        }
+
+        /* MENÜ STİLLERİ */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: radial-gradient(circle, #2c3e50, #000000);
+            z-index: 10;
+            transition: opacity 0.3s ease;
+        }
+
+        .hidden {
+            display: none !important;
+            opacity: 0;
+        }
+
+        h1 {
+            font-size: 3rem;
+            color: #f1c40f;
+            text-shadow: 3px 3px #c0392b;
+            margin-bottom: 30px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .menu-input {
+            padding: 12px 20px;
+            font-size: 1.2rem;
+            border: 2px solid #f1c40f;
+            border-radius: 5px;
+            background: #222;
+            color: #fff;
+            margin-bottom: 20px;
+            text-align: center;
+            width: 250px;
+        }
+
+        .menu-input:focus {
+            outline: none;
+            box-shadow: 0 0 10px #f1c40f;
+        }
+
+        .btn {
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #fff;
+            background-color: #c0392b;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 10px;
+            width: 250px;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+        }
+
+        .btn:hover {
+            background-color: #e74c3c;
+            transform: scale(1.05);
+            box-shadow: 0 0 15px rgba(231, 76, 60, 0.6);
+        }
+
+        /* LOBİ / ODA SEÇİM EKRANI */
+        .room-container {
+            width: 80%;
+            height: 200px;
+            background: rgba(0,0,0,0.5);
+            border: 1px solid #444;
+            margin-bottom: 20px;
+            overflow-y: auto;
+            padding: 10px;
+        }
+
+        /* CANVAS (OYUN ALANI) */
+        canvas {
+            display: block;
+            background: #333;
+        }
+
+        #ui-overlay {
+            position: absolute;
+            top: 10px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            pointer-events: none;
+        }
+
+        .health-bar-container {
+            width: 250px;
+            background: #555;
+            border: 2px solid #fff;
+            height: 25px;
+            position: relative;
+        }
+
+        .health-bar {
+            width: 100%;
+            height: 100%;
+            background: #2ecc71;
+            transition: width 0.1s ease;
+        }
+
+        .player-name {
+            font-weight: bold;
+            margin-bottom: 2px;
+            text-shadow: 1px 1px 2px #000;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        
+        <div id="main-menu" class="screen">
+            <h1>Wrestling 2D</h1>
+            <input type="text" id="username-input" class="menu-input" placeholder="İsmini Yaz..." maxlength="12">
+            <button id="btn-bot-mode" class="btn">Botlara Karşı Oyna</button>
+            <button id="btn-online-menu" class="btn">Online Mod</button>
+        </div>
+
+        <div id="online-menu" class="screen hidden">
+            <h1>Oda Yönetimi</h1>
+            <input type="text" id="room-input" class="menu-input" placeholder="Oda Adı Yaz...">
+            <button id="btn-create-room" class="btn">Oda Oluştur</button>
+            <div class="room-container" id="room-list">
+                <div style="text-align:center; color:#aaa; padding-top:80px;">Aktif oda bulunamadı.</div>
+            </div>
+            <button id="btn-back" class="btn" style="background-color: #7f8c8d;">Geri Dön</button>
+        </div>
+
+        <div id="ui-overlay" class="hidden">
+            <div>
+                <div id="p1-name" class="player-name">Oyuncu 1</div>
+                <div class="health-bar-container">
+                    <div id="p1-health" class="health-bar"></div>
+                </div>
+            </div>
+            <div>
+                <div id="p2-name" class="player-name" style="text-align: right;">Rakip</div>
+                <div class="health-bar-container">
+                    <div id="p2-health" class="health-bar" style="float: right;"></div>
+                </div>
+            </div>
+        </div>
+
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+    </div>
+
+    <script>
+        // Temel Kurulumlar
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Ekran Elementleri
+        const mainMenu = document.getElementById('main-menu');
+        const onlineMenu = document.getElementById('online-menu');
+        const uiOverlay = document.getElementById('ui-overlay');
+        const usernameInput = document.getElementById('username-input');
+
+        // Butonlar
+        const btnBotMode = document.getElementById('btn-bot-mode');
+        const btnOnlineMenu = document.getElementById('btn-online-menu');
+        const btnBack = document.getElementById('btn-back');
+
+        // Oyuncu Bilgileri
+        let playerName = "Güreşçi";
+        let gameState = "MENU"; // MENU, LOBBY, GAME
+
+        // Fizik ve Oyun Dünyası Değişkenleri
+        const gravity = 0.6;
+        const groundY = 500;
+
+        // Oyuncu Sınıfı (Güreşçiler için)
+        class Wrestler {
+            constructor(x, y, color, isBot = false) {
+                this.x = x;
+                this.y = y;
+                this.width = 50;
+                this.height = 90;
+                this.color = color;
+                this.speed = 5;
+                this.velocityX = 0;
+                this.velocityY = 0;
+                this.isGrounded = false;
+                this.health = 100;
+                this.isBot = isBot;
+                this.name = "";
+            }
+
+            draw() {
+                // Karakter Gövdesi
+                ctx.fillStyle = this.color;
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+
+                // Kafası (Güreşçi maskesi efekti için basit bir kare/daire)
+                ctx.fillStyle = "#f39c12";
+                ctx.fillRect(this.x + 10, this.y - 25, 30, 25);
+
+                // İsim Etiketi
+                ctx.fillStyle = "#fff";
+                ctx.font = "14px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText(this.name, this.x + this.width/2, this.y - 35);
+            }
+
+            update() {
+                // Yerçekimi Uygulama
+                if (this.y + this.height < groundY) {
+                    this.velocityY += gravity;
+                    this.isGrounded = false;
+                } else {
+                    this.velocityY = 0;
+                    this.y = groundY - this.height;
+                    this.isGrounded = true;
+                }
+
+                this.x += this.velocityX;
+                this.y += this.velocityY;
+
+                // Ekran Sınırları
+                if (this.x < 0) this.x = 0;
+                if (this.x + this.width > canvas.width) this.x = canvas.width - this.width;
+            }
+        }
+
+        // Oyuncuları Tanımlama
+        const player1 = new Wrestler(150, 300, "#3498db", false);
+        const player2 = new Wrestler(600, 300, "#e74c3c", true); // Varsayılan olarak BOT
+
+        // Tuş Kontrolleri
+        const keys = { a: false, d: false, w: false };
+
+        window.addEventListener('keydown', (e) => {
+            if (gameState !== "GAME") return;
+            if (e.key === 'a' || e.key === 'A') keys.a = true;
+            if (e.key === 'd' || e.key === 'D') keys.d = true;
+            if (e.key === 'w' || e.key === 'W') keys.w = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'a' || e.key === 'A') keys.a = false;
+            if (e.key === 'd' || e.key === 'D') keys.d = false;
+            if (e.key === 'w' || e.key === 'W') keys.w = false;
+        });
+
+        function handleInput() {
+            player1.velocityX = 0;
+            if (keys.a) player1.velocityX = -player1.speed;
+            if (keys.d) player1.velocityX = player1.speed;
+            if (keys.w && player1.isGrounded) {
+                player1.velocityY = -12;
+                player1.isGrounded = false;
+            }
+        }
+
+        // Basit Bot Yapay Zekası
+        function updateBot() {
+            if (!player2.isBot) return;
+
+            // Bot, Player 1'e doğru yürür
+            if (player2.x > player1.x + 40) {
+                player2.velocityX = -3;
+            } else if (player2.x < player1.x - 40) {
+                player2.velocityX = 3;
+            } else {
+                player2.velocityX = 0;
+            }
+
+            // Rastgele zıplama mekaniği
+            if (Math.random() < 0.01 && player2.isGrounded) {
+                player2.velocityY = -12;
+            }
+        }
+
+        // Ring Çizimi
+        function drawRing() {
+            // Arka Plan/Seyirciler alanı rengi
+            ctx.fillStyle = "#222";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Ring Zemini
+            ctx.fillStyle = "#7f8c8d";
+            ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+
+            // Ring İpleri
+            ctx.strokeStyle = "#e74c3c";
+            ctx.lineWidth = 4;
+            for(let i = 0; i < 3; i++) {
+                ctx.beginPath();
+                ctx.moveTo(0, groundY - 40 - (i * 25));
+                ctx.lineTo(canvas.width, groundY - 40 - (i * 25));
+                ctx.stroke();
+            }
+        }
+
+        // Arayüz Güncelleme (Can barları vb.)
+        function updateUI() {
+            document.getElementById('p1-name').innerText = player1.name;
+            document.getElementById('p2-name').innerText = player2.name;
+            document.getElementById('p1-health').style.width = player1.health + "%";
+            document.getElementById('p2-health').style.width = player2.health + "%";
+        }
+
+        // Ana Oyun Döngüsü
+        function gameLoop() {
+            if (gameState === "GAME") {
+                handleInput();
+                updateBot();
+
+                // Fizik güncellemeleri
+                player1.update();
+                player2.update();
+
+                // Çizimler
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                drawRing();
+                player1.draw();
+                player2.draw();
+                updateUI();
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        // MENÜ BUTON FONKSİYONLARI
+        function checkName() {
+            if (usernameInput.value.trim() !== "") {
+                playerName = usernameInput.value.trim();
+            } else {
+                playerName = "Güreşçi_" + Math.floor(Math.random() * 900 + 100);
+            }
+        }
+
+        btnBotMode.addEventListener('click', () => {
+            checkName();
+            player1.name = playerName;
+            player2.name = "Bot TRIPLE-H";
+            player2.isBot = true;
+
+            mainMenu.classList.add('hidden');
+            uiOverlay.classList.remove('hidden');
+            gameState = "GAME";
+        });
+
+        btnOnlineMenu.addEventListener('click', () => {
+            checkName();
+            mainMenu.classList.add('hidden');
+            onlineMenu.classList.remove('hidden');
+            gameState = "LOBBY";
+        });
+
+        btnBack.addEventListener('click', () => {
+            onlineMenu.classList.add('hidden');
+            mainMenu.classList.remove('hidden');
+            gameState = "MENU";
+        });
+
+        // Oyunu Başlat
+        gameLoop();
+    </script>
+</body>
+</html>
+
